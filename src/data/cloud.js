@@ -8,7 +8,8 @@ import { getSetting, setSetting } from './repo';
      oleh pemilik proyek lewat Dashboard Supabase — siswa/HP lain tidak bisa melihat data siapa pun.
    - Yang dikirim hanya kode siswa (A01, S12, …) dan data belajar; tanpa nama, foto, email, atau lokasi. */
 
-const ENV = /** @type {any} */ (import.meta).env ?? {};
+// Harus ditulis persis `import.meta.env` (tanpa kurung) agar Vite mengganti nilainya saat build.
+const ENV = import.meta.env ?? {};
 export const DEFAULT_CLOUD = { url: (ENV.VITE_SUPABASE_URL ?? '').trim().replace(/\/+$/, ''), key: (ENV.VITE_SUPABASE_ANON_KEY ?? '').trim() };
 export const TABLE = 'mawiyas_records';
 const BATCH = 100;
