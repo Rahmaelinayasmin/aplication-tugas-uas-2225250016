@@ -2,7 +2,7 @@ import { DEFAULT_CLOUD, cloudConfigured } from './cloud';
 import { leaksAnswer, trimHistory } from '../domain/learning/aiGuard';
 
 /* Tanya AI (F23) — memanggil Supabase Edge Function `tanya-ai`.
-   - Kunci Anthropic HANYA ada di server (secret Edge Function), tidak pernah di aplikasi.
+   - Kunci Gemini HANYA ada di server (secret Edge Function), tidak pernah di aplikasi.
    - Fitur tambahan, bukan fungsi inti: tanpa internet aplikasi tetap jalan (aturan 19).
    - Yang dikirim: isi soal latihan + pertanyaan siswa. Tanpa kode siswa, tanpa ID perangkat (aturan 18).
    - Bila balasan memuat jawaban akhir (F05), minta ulang sekali dalam mode ketat; masih bocor → tidak ditampilkan. */

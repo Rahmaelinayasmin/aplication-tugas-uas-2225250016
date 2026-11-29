@@ -1,20 +1,23 @@
 // MaWiYas · Supabase Edge Function "tanya-ai" (F23 Tanya AI). Berjalan di Deno (server Supabase), bukan di HP.
+// Penyedia AI: Google Gemini API (SDK resmi @google/genai).
 //
 // Pasang (sekali):
-//   1. Supabase Dashboard → Edge Functions → Secrets → tambah ANTHROPIC_API_KEY = kunci dari console.anthropic.com
-//   2. Edge Functions → Deploy a new function → Via Editor → nama: tanya-ai → tempel seluruh isi berkas ini → Deploy
-//   3. Buka fungsi tanya-ai → Settings → matikan "Verify JWT" (kunci publishable bukan JWT) → Save
+//   1. Buat kunci di https://aistudio.google.com/apikey
+//   2. Supabase Dashboard → Edge Functions → Secrets → tambah GEMINI_API_KEY = kunci tadi
+//      (opsional: GEMINI_MODEL untuk mengganti model, bawaan di bawah)
+//   3. Edge Functions → Deploy a new function → Via Editor → nama: tanya-ai → tempel seluruh isi berkas ini → Deploy
+//   4. Buka fungsi tanya-ai → Settings → matikan "Verify JWT" (kunci publishable bukan JWT) → Save
 //   (atau dengan Supabase CLI: `supabase functions deploy tanya-ai --no-verify-jwt`)
 //
 // Keamanan:
-//   • Kunci Anthropic HANYA ada di sini (secret), tidak pernah dikirim ke aplikasi.
+//   • Kunci Gemini HANYA ada di sini (secret), tidak pernah dikirim ke aplikasi.
 //   • Tidak ada data siswa yang diterima: hanya isi soal latihan + pertanyaan. Isi percakapan tidak disimpan/di-log.
 //   • Batas ukuran & batas jumlah permintaan per alamat IP untuk menekan penyalahgunaan.
-//     Tetap pasang batas belanja (spend limit) di console.anthropic.com.
+//     Pantau kuota/penagihan di Google AI Studio.
 
-import Anthropic from 'npm:@anthropic-ai/sdk@1.14.0';
+import { ApiError, GoogleGenAI, ThinkingLevel } from 'npm:@google/genai@3.6.1';
 
-const MODEL = 'claude-opus-5-5';
+const MODEL = Deno.env.get('GEMINI_MODEL') || 'gemini-3.8-flash';
 const MAX_MESSAGES = 12;
 const MAX_USER_CHARS = 1000;
 const MAX_ASSISTANT_CHARS = 4000;
@@ -42,7 +45,8 @@ const CONCEPT_RULES = `Siswa bertanya konsep secara bebas. Jelaskan dengan conto
 
 const STRICT_RULE = `PERINGATAN: balasanmu sebelumnya hampir memuat jawaban akhir. Kali ini JANGAN tulis bilangan hasil akhir sama sekali. Berikan hanya pertanyaan pancingan atau contoh sejenis dengan angka berbeda.`;
 
-const client = new Anthropic(); // membaca ANTHROPIC_API_KEY dari secret
+const API_KEY = Deno.env.get('GEMINI_API_KEY') ?? '';
+const ai = API_KEY ? new GoogleGenAI({ apiKey: API_KEY }) : null;
 
 const hits = new Map();
 function limited(ip) {
@@ -115,24 +119,34 @@ Deno.serve(async (req) => {
   try { body = parseBody(await req.json()); } catch { body = null; }
   if (!body) return json(400, { error: 'bad_request' });
 
+  if (!ai) { console.error('Secret GEMINI_API_KEY belum diisi'); return json(500, { error: 'config' }); }
+
   try {
-    const response = await client.beta.messages.create({
+    const response = await ai.models.generateContent({
       model: MODEL,
-      max_tokens: 4000,
-      output_config: { effort: 'low' }, // jawaban tutor singkat; effort rendah cukup & hemat
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default', // bila model menolak karena pengaman, server Anthropic mencoba model cadangan
-      system: systemPrompt(body),
-      messages: body.messages
+      // Gemini memakai peran "user" & "model" (bukan "assistant")
+      contents: body.messages.map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })),
+      config: {
+        systemInstruction: systemPrompt(body),
+        maxOutputTokens: 2048,
+        temperature: 0.4, // jawaban tutor stabil & tidak melantur
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } // jawaban singkat; berpikir ringan cukup & hemat
+      }
     });
-    if (response.stop_reason === 'refusal') return json(200, { error: 'refused' });
-    const text = response.content.filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
+    const finish = response.candidates?.[0]?.finishReason;
+    if (response.promptFeedback?.blockReason || finish === 'SAFETY' || finish === 'PROHIBITED_CONTENT' || finish === 'BLOCKLIST') {
+      return json(200, { error: 'refused' });
+    }
+    const text = (response.text ?? '').trim();
     if (!text) return json(502, { error: 'empty' });
     return json(200, { text });
   } catch (e) {
-    if (e instanceof Anthropic.RateLimitError) return json(429, { error: 'busy' });
-    if (e instanceof Anthropic.AuthenticationError) { console.error('ANTHROPIC_API_KEY salah/tidak ada'); return json(500, { error: 'config' }); }
-    if (e instanceof Anthropic.APIError) { console.error('Anthropic API error', e.status); return json(502, { error: 'upstream' }); }
+    if (e instanceof ApiError) {
+      if (e.status === 429) return json(429, { error: 'busy' });
+      if (e.status === 400 || e.status === 401 || e.status === 403) console.error('Gemini menolak permintaan (cek GEMINI_API_KEY / GEMINI_MODEL)', e.status);
+      else console.error('Gemini API error', e.status);
+      return json(502, { error: 'upstream' });
+    }
     console.error('tanya-ai gagal'); // tanpa isi pesan siswa (privasi)
     return json(500, { error: 'internal' });
   }

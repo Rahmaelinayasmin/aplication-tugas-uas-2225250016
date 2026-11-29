@@ -70,12 +70,12 @@ Semua data belajar ditulis dulu ke HP (bisa offline), lalu dikirim otomatis ke S
 
 Kunci di aplikasi hanya bisa **menambah** baris; tidak bisa membaca, mengubah, atau menghapus. Yang bisa membaca hanya akun pemilik di Dashboard Supabase.
 
-## Tanya AI (Claude) — butuh internet
+## Tanya AI (Google Gemini) — butuh internet
 
-Tombol **Tanya AI** di Latihan Literasi memberi petunjuk tanpa jawaban akhir; layar **Tanya AI** di Beranda menjawab pertanyaan konsep. AI dipanggil lewat Supabase Edge Function, jadi kunci Anthropic **tidak pernah** ada di APK/web.
+Tombol **Tanya AI** di Latihan Literasi memberi petunjuk tanpa jawaban akhir; layar **Tanya AI** di Beranda menjawab pertanyaan konsep. AI dipanggil lewat Supabase Edge Function, jadi kunci Gemini **tidak pernah** ada di APK/web.
 
-1. Buat kunci API di [console.anthropic.com](https://console.anthropic.com) dan pasang **spend limit** (batas belanja bulanan).
-2. Supabase Dashboard → **Edge Functions → Secrets** → tambah `ANTHROPIC_API_KEY`.
+1. Buat kunci API di [aistudio.google.com/apikey](https://aistudio.google.com/apikey). Pantau kuota/penagihan di Google AI Studio.
+2. Supabase Dashboard → **Edge Functions → Secrets** → tambah `GEMINI_API_KEY` (opsional `GEMINI_MODEL`, bawaan `gemini-3.8-flash`).
 3. **Edge Functions → Deploy a new function → Via Editor** → nama `tanya-ai` → tempel isi `supabase/functions/tanya-ai/index.js` → **Deploy**.
 4. Buka fungsi `tanya-ai` → **Settings** → matikan **Verify JWT** → Save.
 
