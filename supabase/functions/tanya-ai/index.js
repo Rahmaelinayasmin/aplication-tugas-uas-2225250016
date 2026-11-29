@@ -1,5 +1,6 @@
 // MaWiYas · Supabase Edge Function "tanya-ai" (F23 Tanya AI). Berjalan di Deno (server Supabase), bukan di HP.
-// Penyedia AI: Google Gemini API (SDK resmi @google/genai).
+// Penyedia AI: Google Gemini API (REST resmi generateContent, dipanggil dengan fetch tanpa dependensi —
+// paket npm @google/genai membawa dependensi Node yang membuat fungsi gagal menyala di Supabase Edge Runtime).
 //
 // Pasang (sekali):
 //   1. Buat kunci di https://aistudio.google.com/apikey
@@ -14,8 +15,6 @@
 //   • Tidak ada data siswa yang diterima: hanya isi soal latihan + pertanyaan. Isi percakapan tidak disimpan/di-log.
 //   • Batas ukuran & batas jumlah permintaan per alamat IP untuk menekan penyalahgunaan.
 //     Pantau kuota/penagihan di Google AI Studio.
-
-import { ApiError, GoogleGenAI, ThinkingLevel } from 'npm:@google/genai@3.6.1';
 
 const MODEL = Deno.env.get('GEMINI_MODEL') || 'gemini-3.8-flash';
 const MAX_MESSAGES = 12;
@@ -46,7 +45,8 @@ const CONCEPT_RULES = `Siswa bertanya konsep secara bebas. Jelaskan dengan conto
 const STRICT_RULE = `PERINGATAN: balasanmu sebelumnya hampir memuat jawaban akhir. Kali ini JANGAN tulis bilangan hasil akhir sama sekali. Berikan hanya pertanyaan pancingan atau contoh sejenis dengan angka berbeda.`;
 
 const API_KEY = Deno.env.get('GEMINI_API_KEY') ?? '';
-const ai = API_KEY ? new GoogleGenAI({ apiKey: API_KEY }) : null;
+const GEMINI_URL = (model) => `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+const TIMEOUT_MS = 40_000;
 
 const hits = new Map();
 function limited(ip) {
@@ -119,35 +119,41 @@ Deno.serve(async (req) => {
   try { body = parseBody(await req.json()); } catch { body = null; }
   if (!body) return json(400, { error: 'bad_request' });
 
-  if (!ai) { console.error('Secret GEMINI_API_KEY belum diisi'); return json(500, { error: 'config' }); }
+  if (!API_KEY) { console.error('Secret GEMINI_API_KEY belum diisi'); return json(500, { error: 'config' }); }
 
   try {
-    const response = await ai.models.generateContent({
-      model: MODEL,
-      // Gemini memakai peran "user" & "model" (bukan "assistant")
-      contents: body.messages.map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })),
-      config: {
-        systemInstruction: systemPrompt(body),
-        maxOutputTokens: 2048,
-        temperature: 0.4, // jawaban tutor stabil & tidak melantur
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } // jawaban singkat; berpikir ringan cukup & hemat
-      }
+    const res = await fetch(GEMINI_URL(MODEL), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': API_KEY }, // kunci di header, bukan di URL
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: systemPrompt(body) }] },
+        // Gemini memakai peran "user" & "model" (bukan "assistant")
+        contents: body.messages.map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })),
+        generationConfig: {
+          maxOutputTokens: 2048,
+          temperature: 0.4, // jawaban tutor stabil & tidak melantur
+          thinkingConfig: { thinkingLevel: 'LOW' } // jawaban singkat; berpikir ringan cukup & hemat
+        }
+      })
     });
-    const finish = response.candidates?.[0]?.finishReason;
-    if (response.promptFeedback?.blockReason || finish === 'SAFETY' || finish === 'PROHIBITED_CONTENT' || finish === 'BLOCKLIST') {
+    if (res.status === 429) return json(429, { error: 'busy' });
+    if (!res.ok) {
+      console.error('Gemini API error', res.status, res.status === 400 || res.status === 403 || res.status === 404 ? '(cek GEMINI_API_KEY / GEMINI_MODEL)' : '');
+      return json(502, { error: 'upstream' });
+    }
+    const data = await res.json();
+    const cand = data?.candidates?.[0];
+    const finish = cand?.finishReason;
+    if (data?.promptFeedback?.blockReason || finish === 'SAFETY' || finish === 'PROHIBITED_CONTENT' || finish === 'BLOCKLIST') {
       return json(200, { error: 'refused' });
     }
-    const text = (response.text ?? '').trim();
+    // bagian "thought" (bila ada) tidak ditampilkan ke siswa
+    const text = (cand?.content?.parts ?? []).filter(p => typeof p?.text === 'string' && !p.thought).map(p => p.text).join('').trim();
     if (!text) return json(502, { error: 'empty' });
     return json(200, { text });
   } catch (e) {
-    if (e instanceof ApiError) {
-      if (e.status === 429) return json(429, { error: 'busy' });
-      if (e.status === 400 || e.status === 401 || e.status === 403) console.error('Gemini menolak permintaan (cek GEMINI_API_KEY / GEMINI_MODEL)', e.status);
-      else console.error('Gemini API error', e.status);
-      return json(502, { error: 'upstream' });
-    }
-    console.error('tanya-ai gagal'); // tanpa isi pesan siswa (privasi)
+    console.error('tanya-ai gagal', e instanceof DOMException && e.name === 'TimeoutError' ? '(timeout)' : ''); // tanpa isi pesan siswa (privasi)
     return json(500, { error: 'internal' });
   }
 });
