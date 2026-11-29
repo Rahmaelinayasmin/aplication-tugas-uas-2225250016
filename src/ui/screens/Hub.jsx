@@ -11,7 +11,7 @@ import { Goal } from './Intro';
 
 /* ───────────── Beranda inti (muncul "di gawang" setelah tendangan) ───────────── */
 export function HubScreen() {
-  const { student, push } = useApp();
+  const { student, push, settings } = useApp();
   const [pre, setPre] = useState(false);
   const [post, setPost] = useState(false);
   useEffect(() => {
@@ -31,7 +31,8 @@ export function HubScreen() {
     { k: 'ability', t: 'Kemampuan Saya', s: 'Lihat tingkatmu 1–10', go: () => push({ name: 'ability' }), c: 't-progress', ic: 'ladder' },
     { k: 'progress', t: 'Progres Saya', s: 'Kemandirian per indikator', go: () => push({ name: 'progress' }), c: 't-progress', ic: 'chart' },
     { k: 'rest', t: 'Istirahat', s: 'Capek? Rehat sebentar', go: () => push({ name: 'rest' }), c: 't-rest', ic: 'cup' },
-    { k: 'kamus', t: 'Kamus Benda', s: 'Koin, dadu, kartu remi', go: () => push({ name: 'glossary' }), c: 't-lesson', ic: 'search' }
+    { k: 'kamus', t: 'Kamus Benda', s: 'Koin, dadu, kartu remi', go: () => push({ name: 'glossary' }), c: 't-lesson', ic: 'search' },
+    ...(settings.ai !== false ? [{ k: 'ai', t: 'Tanya AI', s: 'Tanya konsep peluang', go: () => push({ name: 'askAi' }), c: 't-lesson', ic: 'chat' }] : [])
   ];
 
   return (

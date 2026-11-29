@@ -215,6 +215,26 @@ S01,8A,posttest,ML-R-01,reasoning,2,2,2,false,6,6,48211,0,0.3.0,2026-12-01T08:15
 student_code,item_id,step_no,level,trigger,timestamp
 S01,ML-E-03,1,1,auto,2026-12-01T08:20:11+07:00
 ```
+`trigger`: `auto` | `manual` | `ai` (F23: satu baris per pertanyaan ke AI, `level` = 0; layar Tanya Konsep memakai `item_id = TANYA-KONSEP`). Isi pertanyaan tidak disimpan.
+
+### Tanya AI (F23) — `src/domain/learning/aiGuard.js`, `src/data/aiTutor.js`
+
+```js
+answerPatterns(check) → RegExp[]          // bentuk jawaban akhir langkah (pecahan, sederhana, desimal koma, persen, "= n")
+leaksAnswer(text, patterns) → boolean      // F05: balasan memuat jawaban akhir?
+sanitizeQuestion(text) → string            // buang email/nomor HP, maks. 400 karakter
+itemContext(item, stepIdx) → {title, stem, done, step, options?, hints}   // tanpa kunci jawaban; isTestItem → throw
+askAi({ mode: 'item'|'concept', context?, history, guard? }, cfg?, fetch?)
+  → { text } | { error: 'notReady'|'offline'|'error'|'leaked'|'refused' }
+```
+
+Edge Function `POST {SUPABASE_URL}/functions/v1/tanya-ai` (header `apikey`, Verify JWT mati):
+```json
+{ "mode": "item", "context": { "title": "…", "stem": "…", "done": ["…"], "step": "…", "hints": ["…"] },
+  "messages": [{ "role": "user", "content": "Aku bingung mulai dari mana." }], "strict": false }
+→ 200 { "text": "…" } | 200 { "error": "refused" } | 400/429/5xx { "error": "…" }
+```
+Bila `leaksAnswer` benar, klien mengirim ulang sekali dengan `strict: true`; masih bocor → balasan tidak ditampilkan.
 
 ## 5. REST — MaWiYas Server (Python/FastAPI, sudah diimplementasikan di `server/`)
 

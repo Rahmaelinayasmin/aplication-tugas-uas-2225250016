@@ -10,6 +10,7 @@ import { LabScreen } from '../ui/screens/Lab';
 import { GuideScreen, IntroScreen } from '../ui/screens/Intro';
 import { AbilityScreen, HubScreen, RestScreen } from '../ui/screens/Hub';
 import { QuestLevelsScreen, QuestPlayScreen } from '../ui/screens/Quest';
+import { AskAiScreen } from '../ui/screens/AskAi';
 
 function Router() {
   const { route, back, toastMsg, settings, depth, navDir, motion } = useApp();
@@ -50,6 +51,7 @@ function Router() {
     case 'teacher': screen = <TeacherScreen />; break;
     case 'settings': screen = <SettingsScreen />; break;
     case 'glossary': screen = <GlossaryScreen />; break;
+    case 'askAi': screen = <AskAiScreen />; break;
   }
   // Transisi "kembali": kamera seolah memutar mundur (rewind) sambil bergeser cepat ke kiri
   const viewKey = `${depth}:${route.name}:${route.id ?? route.level ?? route.mode ?? ''}`;

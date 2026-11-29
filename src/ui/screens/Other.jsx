@@ -100,7 +100,7 @@ export function ProgressScreen() {
 
 /* ───────────── Guru / Peneliti (PIN) ───────────── */
 export function TeacherScreen() {
-  const { toast } = useApp();
+  const { toast, settings, updateSettings } = useApp();
   const [ok, setOk] = useState(false);
   const [pin, setPin] = useState('');
   const [err, setErr] = useState('');
@@ -146,6 +146,11 @@ export function TeacherScreen() {
   return (
     <main className="screen">
       <TopBar title="Guru / Peneliti" sub="Data di HP ini" />
+      {/* F23: guru/peneliti bisa mematikan Tanya AI, mis. untuk kelas kontrol atau saat sesi tanpa internet */}
+      <section className="card form">
+        <label className="sw-row" htmlFor="opt-ai"><span>Tanya AI<small>Tombol tanya AI di latihan & layar Tanya AI. Butuh internet.</small></span>
+          <input id="opt-ai" type="checkbox" checked={settings.ai !== false} onChange={e => updateSettings({ ai: e.target.checked })} /></label>
+      </section>
       <section className="card">
         <p className="label">Ringkasan per kode siswa</p>
         <div className="table-wrap">

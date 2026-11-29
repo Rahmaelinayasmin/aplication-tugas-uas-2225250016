@@ -15,7 +15,8 @@ const DEFAULT_SETTINGS = {
   quality: 'auto',
   sound: true,
   haptic: true,
-  textScale: 1
+  textScale: 1,
+  ai: true // F23 Tanya AI; hanya bisa diubah dari Mode Guru
 };
 
 export function AppProvider({ children }) {

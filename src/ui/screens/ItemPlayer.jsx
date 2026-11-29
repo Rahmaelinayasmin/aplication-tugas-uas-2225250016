@@ -9,12 +9,18 @@ import { Stem } from '../components/Stem';
 import { StepInput } from '../components/StepInput';
 import { Rich, Sheet } from '../components/common';
 import { Widget } from '../components/widgets';
+import { AiChat } from '../components/AiChat';
+import { answerPatterns, itemContext } from '../../domain/learning/aiGuard';
+import { AI_TEXT, ITEM_SUGGESTIONS } from '../../domain/content/aiPrompts';
 
 /* Pemutar soal: satu tahap per langkah (D4), Pola 3 Langkah (F08), petunjuk bertahap (F05), cek kewajaran (F06).
    Mode tes: tanpa petunjuk, tanpa umpan balik benar/salah, tanpa lab. */
 export function ItemPlayer({ item, mode, onDone, position }) {
-  const { student, push } = useApp();
+  const { student, push, settings } = useApp();
   const isTest = mode !== 'latihan';
+  // F23: Tanya AI hanya di latihan (tidak pernah di tes, aturan 7) dan bisa dimatikan guru
+  const aiOn = !isTest && settings.ai !== false && !item.isTestItem;
+  const [aiOpen, setAiOpen] = useState(false);
   const [idx, setIdx] = useState(0);
   const [answers, setAnswers] = useState(new Map());
   const [value, setValue] = useState(undefined);
@@ -29,7 +35,7 @@ export function ItemPlayer({ item, mode, onDone, position }) {
   const step = item.steps[idx];
 
   useEffect(() => { if (student && !isTest) masteryOf(student.code, item.indicator).then(setMastery); }, [student, item.indicator, isTest]);
-  useEffect(() => { setIdx(0); setAnswers(new Map()); setValue(undefined); setHint(initialHint()); setRecs([]); setFb(null); setSolved(false); setShowModel(false); started.current = Date.now(); }, [item.id]);
+  useEffect(() => { setIdx(0); setAnswers(new Map()); setValue(undefined); setHint(initialHint()); setRecs([]); setFb(null); setSolved(false); setShowModel(false); setAiOpen(false); started.current = Date.now(); }, [item.id]);
 
   const log = (level, trigger) => {
     if (student) void logHint({ studentCode: student.code, itemId: item.id, stepNo: step.no, level, trigger, ts: Date.now() });
@@ -55,7 +61,7 @@ export function ItemPlayer({ item, mode, onDone, position }) {
     const nextRecs = [...recs]; nextRecs[idx] = rec;
     setAnswers(nextAnswers); setRecs(nextRecs);
     if (idx + 1 >= item.steps.length) { void finish(nextAnswers, nextRecs); return; }
-    setIdx(idx + 1); setValue(undefined); setHint(initialHint()); setFb(null); setSolved(false); setShowModel(false);
+    setIdx(idx + 1); setValue(undefined); setHint(initialHint()); setFb(null); setSolved(false); setShowModel(false); setAiOpen(false);
   }
 
   function check() {
@@ -117,6 +123,11 @@ export function ItemPlayer({ item, mode, onDone, position }) {
           </div>
         )}
         {showModel && step.check.type === 'reason' && <div className="hint-box model"><b>Contoh alasan</b><p>{step.check.model}</p></div>}
+        {/* D1: percakapan AI tampil di kartu langkah yang sama, bukan halaman terpisah */}
+        {aiOn && aiOpen && !solved && (
+          <AiChat key={item.id + step.no} mode="item" context={itemContext(item, idx)} guard={answerPatterns(step.check)}
+            intro={AI_TEXT.itemIntro} suggestions={ITEM_SUGGESTIONS} onAsk={() => log(0, 'ai')} />
+        )}
 
         <div className="row actions-row">
           {isTest ? (
@@ -129,6 +140,7 @@ export function ItemPlayer({ item, mode, onDone, position }) {
           ) : (
             <>
               <button className="btn hint" onClick={askHint} disabled={hint.level >= 3}>Petunjuk{hint.level > 0 ? ` ${Math.min(3, hint.level + 1)}` : ''}</button>
+              {aiOn && <button className="btn hint" aria-pressed={aiOpen} onClick={() => setAiOpen(o => !o)}>{aiOpen ? 'Tutup AI' : 'Tanya AI'}</button>}
               <button className="btn primary grow" disabled={value === undefined} onClick={check}>Periksa</button>
               {(canSkip(hint) || showModel) && <button className="btn ghost" onClick={() => advance(rec(false, !showModel), value)}>{showModel ? 'Lanjut' : 'Lewati'}</button>}
             </>
